@@ -98,9 +98,21 @@ class R2{
  assert.equal(await iphone.locator('#place-map-app-help').count(),0);assert.equal(await iphone.locator('#place-status').isVisible(),false);
  const longCard=iphone.locator('.place-card').filter({hasText:'iOS通常URL'}),shortCard=iphone.locator('.place-card').filter({hasText:'iOS短縮URL & 検証'}),searchCard=iphone.locator('.place-card').filter({hasText:'メンバーが変更した球場'});
  for(const card of [longCard,shortCard,searchCard])for(const selector of ['.place-map-app','.place-map-web','[data-place-edit]','[data-place-delete]'])assert.equal(await card.locator(selector).isVisible(),true);
+ // The toggle shares the action row; there is no reserved blank row beneath it.
+ async function checkCompactRow(card){
+   const geometry=await card.evaluate(el=>{
+     const box=el.getBoundingClientRect(),toggle=el.querySelector('[data-place-open]').getBoundingClientRect(),actions=[...el.querySelectorAll('.place-actions a,.place-actions button')].map(node=>node.getBoundingClientRect());
+     return {cardBottom:box.bottom,toggleBottom:toggle.bottom,toggleLeft:toggle.left,toggleTop:toggle.top,toggleHeight:toggle.height,actions:actions.map(a=>({top:a.top,bottom:a.bottom,right:a.right}))};
+   });
+   assert.ok(geometry.cardBottom-geometry.toggleBottom<=20,JSON.stringify(geometry));assert.equal(geometry.toggleHeight,44);
+   for(const action of geometry.actions){assert.ok(action.right<=geometry.toggleLeft);assert.ok(action.top<geometry.toggleBottom&&action.bottom>geometry.toggleTop);}
+   assert.ok(Math.max(...geometry.actions.map(a=>a.top))-Math.min(...geometry.actions.map(a=>a.top))<2);
+ }
+ await checkCompactRow(longCard);await iphone.setViewportSize({width:375,height:812});await checkCompactRow(longCard);assert.equal(await iphone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await iphone.setViewportSize({width:390,height:844});
  await iphone.locator('#tab-map').screenshot({path:'/tmp/okayama-map-closed-actions.png'});
  assert.equal(await iphone.locator('.place-card').count(),3);assert.equal(await iphone.locator('[data-place-open][aria-expanded="true"]').count(),0);const writesBeforeToggle=requests.filter(r=>r.method!=='GET').length;
  await longCard.locator('[data-place-open]').click();assert.equal(await iphone.locator('.place-card').count(),3);
+ await checkCompactRow(longCard);
  const corner=await longCard.evaluate(card=>{const c=card.getBoundingClientRect(),b=card.querySelector('[data-place-open]').getBoundingClientRect();return {right:c.right-b.right,bottom:c.bottom-b.bottom,width:b.width,height:b.height};});assert.ok(corner.right>=0&&corner.right<=20&&corner.bottom>=0&&corner.bottom<=20&&corner.width>=44&&corner.height>=44);
  assert.equal(await longCard.locator('.place-map-app').getAttribute('href'),longUrl.replace(/^https:/,'comgooglemapsurl:'));
  assert.equal(await longCard.locator('.place-map-web').getAttribute('href'),longUrl);
