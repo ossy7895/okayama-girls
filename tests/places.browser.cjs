@@ -34,6 +34,7 @@ class R2{
  await context.exposeBinding('recordEventWrite',(_,data)=>eventWrites.push(data));
  const handleRoute=async route=>{
    const request=route.request(),url=new URL(request.url());
+  if(url.origin===ORIGIN&&url.pathname==='/assets/home-championship-text-v9.90.png')return route.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(__dirname,'../assets/home-championship-text-v9.90.png'))});
    if(url.origin===ORIGIN)return route.fulfill({contentType:'text/html',body:html});
    if(url.hostname==='www.gstatic.com')return route.fulfill({contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:sdk});
    if(url.hostname==='cdnjs.cloudflare.com')return route.fulfill({contentType:'text/css',body:''});

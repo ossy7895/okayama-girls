@@ -27,6 +27,7 @@ class R2{
  let loseNextWrite=false,holdPhoto=false,photoStarted,releasePhoto;
  const handle=async route=>{
   const request=route.request(),url=new URL(request.url());
+  if(url.origin===ORIGIN&&url.pathname==='/assets/home-championship-text-v9.90.png')return route.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(__dirname,'../assets/home-championship-text-v9.90.png'))});
   if(url.origin===ORIGIN)return route.fulfill({contentType:'text/html',body:html});
   if(url.hostname==='assets.test')return route.fulfill({contentType:'image/png',body:png});
   if(url.hostname==='www.gstatic.com')return route.fulfill({contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:sdk});
@@ -42,24 +43,28 @@ class R2{
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await context.route('**/*',handle);
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  await page.goto(ORIGIN);await page.locator('#app-screen:not(.hidden)').waitFor();await page.locator('#header-slides-stage:not(.hidden)').waitFor();await page.locator('#header-slides-position').filter({hasText:'1 / 2'}).waitFor();
+  const bannerLoaded=page.waitForResponse(r=>new URL(r.url()).pathname==='/assets/home-championship-text-v9.90.png');
+  await page.goto(ORIGIN);await page.locator('#app-screen:not(.hidden)').waitFor();await(await bannerLoaded).finished();await page.locator('#header-slides-stage:not(.hidden)').waitFor();
+  await page.evaluate(()=>window.testSlideName=()=>[...document.querySelectorAll('.header-slide-plane')].filter(i=>i.getAttribute('src')&&i.style.opacity==='1').sort((a,b)=>Number(b.style.zIndex)-Number(a.style.zIndex))[0]?.alt||'');
+  const active=()=>page.evaluate(()=>window.testSlideName()),changed=previous=>page.waitForFunction(previous=>window.testSlideName()!==previous,previous,{polling:50});
+  await page.waitForFunction(()=>window.testSlideName()==='1番の写真.png',null,{polling:50});
   assert.equal(await page.locator('#header-bg-img').getAttribute('src'),'https://assets.test/original.png');
   const beforeHeight=await page.locator('#header-hero').evaluate(el=>el.getBoundingClientRect().height);assert.equal(beforeHeight,192);
-  assert.equal(await page.locator('#header-slides-manage').isVisible(),true);
-  // Reset the 3-second timer at a known virtual time, after the first images decoded.
-  await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+100));await page.locator('#header-slides-pause').click();await page.locator('#header-slides-pause').click();
-  const first=await page.locator('#header-slides-position').innerText();await page.clock.runFor(2999);assert.equal(await page.locator('#header-slides-position').innerText(),first);await page.clock.runFor(1);
-  await page.waitForFunction(first=>document.getElementById('header-slides-position').textContent!==first,first,{polling:50});
+  assert.equal(await page.locator('#header-slides-manage').isVisible(),true);assert.equal(await page.locator('#header-slides-manage').evaluate(el=>el.classList.contains('home-menu-btn')&&!!el.closest('.grid')?.querySelector('#home-score-mode-button')),true);
+  assert.equal(await page.locator('#header-slides-admin-row,#header-slides-controls,#header-slides-pause,#header-slides-position').count(),0);
+  assert.equal(await page.locator('#home-celebration').getAttribute('aria-label'),'祝 秋季全国大会 優勝！！');
+  await page.locator('#home-celebration').screenshot({path:'/tmp/okayama-home-champion-banner.png'});
+  // Reset the 3-second clock by leaving and returning home; no visible controls are needed.
+  await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+100));await page.locator('.nav-btn[data-tab="attendance"]').click();await page.locator('.nav-btn[data-tab="home"]').click();await page.locator('#header-slides-stage:not(.hidden)').waitFor();
+  const first=await active();await page.clock.runFor(2999);assert.equal(await active(),first);await page.clock.runFor(1);await changed(first);
   assert.equal(await page.locator('.header-slide-plane').evaluateAll(images=>images.some(i=>i.style.transition.includes('600ms'))),true);await page.clock.runFor(600);
-  await page.locator('#header-slides-pause').click();const paused=await page.locator('#header-slides-position').innerText();await page.clock.runFor(9000);assert.equal(await page.locator('#header-slides-position').innerText(),paused);
-  await page.locator('#header-slides-next').click();await page.waitForFunction(value=>document.getElementById('header-slides-position').textContent!==value,paused,{polling:50});await page.clock.runFor(600);
-  const manual=await page.locator('#header-slides-position').innerText();await page.locator('#header-hero').dispatchEvent('pointerdown',{clientX:280,clientY:70,pointerId:1,pointerType:'touch'});await page.locator('#header-hero').dispatchEvent('pointerup',{clientX:160,clientY:75,pointerId:1,pointerType:'touch'});await page.waitForFunction(value=>document.getElementById('header-slides-position').textContent!==value,manual,{polling:50});await page.clock.runFor(600);
-  await page.locator('.nav-btn[data-tab="attendance"]').click();assert.equal(await page.locator('#header-slides-stage').isVisible(),false);const away=await page.locator('#header-slides-position').innerText();await page.clock.runFor(9000);assert.equal(await page.locator('#header-slides-position').innerText(),away);assert.equal(await page.locator('#header-bg-img').getAttribute('src'),'https://assets.test/original.png');
+  const manual=await active();await page.locator('#header-hero').dispatchEvent('pointerdown',{clientX:280,clientY:70,pointerId:1,pointerType:'touch'});await page.locator('#header-hero').dispatchEvent('pointerup',{clientX:160,clientY:75,pointerId:1,pointerType:'touch'});await changed(manual);await page.clock.runFor(600);
+  await page.locator('.nav-btn[data-tab="attendance"]').click();assert.equal(await page.locator('#header-slides-stage').isVisible(),false);await page.clock.runFor(9000);assert.equal(await active(),'');assert.equal(await page.locator('#header-bg-img').getAttribute('src'),'https://assets.test/original.png');
   await page.locator('.nav-btn[data-tab="home"]').click();await page.locator('#header-slides-stage:not(.hidden)').waitFor();assert.equal(await page.locator('#header-hero').evaluate(el=>el.getBoundingClientRect().height),beforeHeight);
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await page.locator('#header-slides-stage').isVisible(),false);
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'));});await page.locator('#header-slides-stage:not(.hidden)').waitFor();
-  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.getElementById('header-slides-pause').disabled,null,{polling:50});const reduced=await page.locator('#header-slides-position').innerText();await page.clock.runFor(6000);assert.equal(await page.locator('#header-slides-position').innerText(),reduced);
-  await page.locator('#header-slides-next').click();await page.waitForFunction(value=>document.getElementById('header-slides-position').textContent!==value,reduced,{polling:50});assert.equal(await page.locator('.header-slide-plane').evaluateAll(images=>images.every(i=>getComputedStyle(i).transitionDuration==='0s')),true);
+  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,null,{polling:50});const reduced=await active();await page.clock.runFor(6000);assert.equal(await active(),reduced);
+  await page.locator('#header-hero').dispatchEvent('pointerdown',{clientX:280,clientY:70,pointerId:2,pointerType:'touch'});await page.locator('#header-hero').dispatchEvent('pointerup',{clientX:160,clientY:75,pointerId:2,pointerType:'touch'});await changed(reduced);assert.equal(await page.locator('.header-slide-plane').evaluateAll(images=>images.every(i=>getComputedStyle(i).transitionDuration==='0s')),true);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#header-slides-manage').click();await page.locator('#header-slides-modal:not(.hidden)').waitFor();assert.equal(await page.locator('#header-slides-stage').isVisible(),false);await page.locator('#header-slides-list li').first().waitFor();
   await page.locator('[data-header-down]').first().click();await page.waitForFunction(()=>document.querySelector('#header-slides-list li>span')?.textContent==='1. 2番の写真.png',null,{polling:50});
@@ -74,7 +79,7 @@ class R2{
   await page.locator('#header-slides-manage').click();await page.locator('#header-slides-list li').first().waitFor();
   for(let count=2;count>0;count--){await page.locator('[data-header-remove]').first().click();await page.waitForFunction(n=>document.getElementById('header-slides-count').textContent===n+' / 10枚',count-1,{polling:50});}
   await page.locator('#header-slides-close').click();assert.equal(await page.locator('#header-slides-stage').isVisible(),false);assert.equal(await page.locator('#header-bg-img').getAttribute('src'),'https://assets.test/original.png');
-  await page.locator('#header-slides-manage').click();await page.locator('#header-slides-file').setInputFiles({name:'one.png',mimeType:'image/png',buffer:png});await page.locator('#header-slides-form button').click();await page.waitForFunction(()=>document.getElementById('header-slides-count').textContent==='1 / 10枚',null,{polling:50});await page.locator('#header-slides-close').click();await page.locator('#header-slides-stage:not(.hidden)').waitFor();assert.equal(await page.locator('#header-slides-controls').isVisible(),false);await page.clock.runFor(9000);assert.equal(await page.locator('#header-slides-position').innerText(),'1 / 1');
+  await page.locator('#header-slides-manage').click();await page.locator('#header-slides-file').setInputFiles({name:'one.png',mimeType:'image/png',buffer:png});await page.locator('#header-slides-form button').click();await page.waitForFunction(()=>document.getElementById('header-slides-count').textContent==='1 / 10枚',null,{polling:50});await page.locator('#header-slides-close').click();await page.locator('#header-slides-stage:not(.hidden)').waitFor();assert.equal(await page.locator('#header-slides-controls').isVisible(),false);await page.clock.runFor(9000);assert.equal(await active(),'one.png');
   await page.locator('#logout-button').click();await page.locator('#login-screen:not(.hidden)').waitFor();assert.equal(await page.locator('#header-slides-stage').isVisible(),false);assert.equal(await page.locator('.header-slide-plane[src]').count(),0);assert.equal(await page.locator('#header-slides-list li').count(),0);
   // A member cannot manage photos and a late authenticated photo cannot reappear after logout.
   const member=await browser.newContext({viewport:{width:375,height:812},isMobile:true});await member.addInitScript(()=>window.mockRole='member');await member.route('**/*',handle);const second=await member.newPage();second.on('pageerror',e=>errors.push(e.message));const started=new Promise(resolve=>photoStarted=resolve);holdPhoto=true;
@@ -83,6 +88,6 @@ class R2{
   // An unreadable image also falls back to the original header without a blank frame.
   const only=(await read()).slides[0];r2.objects.get('header-slides/photos/'+only.id).value=Buffer.from('invalid-image');
   const invalid=await member.newPage();invalid.on('pageerror',e=>errors.push(e.message));const badPhoto=invalid.waitForResponse(r=>new URL(r.url()).pathname==='/header-slides/'+only.id+'/photo');await invalid.goto(ORIGIN);await(await badPhoto).finished();await invalid.waitForTimeout(100);assert.equal(await invalid.locator('#header-slides-stage').isVisible(),false);assert.equal(await invalid.locator('#header-bg-img').getAttribute('src'),'https://assets.test/original.png');
-  assert.deepEqual(errors,[]);console.log('Header browser checks passed: 3000ms timer, 600ms fade, pause, swipe, home-only, background/reduced-motion, original/broken-image fallback, 0/1 photos, admin CRUD/retry/conflict, member guard, logout/late response.');console.log(JSON.stringify({mockRequests:requests.length,screenshots:['/tmp/okayama-header-slideshow.png']}));
+  assert.deepEqual(errors,[]);console.log('Header browser checks passed: 3000ms timer, 600ms fade, hidden controls, lower menu, champion banner, swipe, home-only, background/reduced-motion, original/broken-image fallback, 0/1 photos, admin CRUD/retry/conflict, member guard, logout/late response.');console.log(JSON.stringify({mockRequests:requests.length,screenshots:['/tmp/okayama-header-slideshow.png']}));
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
