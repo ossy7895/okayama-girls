@@ -8,14 +8,14 @@ const API=`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers`;
 const HEALTH='https://white-leaf-338b.4khrhp97z8.workers.dev/health';
 const BINDINGS=['MEDIA','FIREBASE_PROJECT_ID','FIREBASE_WEB_API_KEY','ALLOWED_ORIGIN','FIREBASE_SERVICE_ACCOUNT','MEDIA_SIGNING_KEY'];
 const BASE_FEATURES=['albumFolders','metadataEditing','mediaDeletion','folderDeletion','feeLedger','feeLedgerEditing'];
-const ALL_FEATURES=[...BASE_FEATURES,'mapPlaces','mapPlacesSharedEditing'];
+const ALL_FEATURES=[...BASE_FEATURES,'mapPlaces','mapPlacesSharedEditing','headerSlideshow'];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function deployWorker({fetcher=globalThis.fetch,token=process.env.CLOUDFLARE_API_TOKEN,code,delay=ms=>new Promise(r=>setTimeout(r,ms)),log=()=>{}}={}){
   if(typeof token!=='string'||!token)throw Error('Workers Buildsのデプロイ認証が利用できません。トークンをチャットへ送らず、Buildsの認証設定を確認してください。');
   code=code??await readFile(new URL('./worker.mjs',import.meta.url),'utf8');
   const entry=await readFile(new URL('./worker-entry.mjs',import.meta.url),'utf8');
-  if(!code.includes('mapPlacesSharedEditing:true')||!code.includes('export default'))throw Error('地図対応のWorkerソースが見つかりません。公開していません。');
+  if(!code.includes('mapPlacesSharedEditing:true')||!code.includes('headerSlideshow:true')||!code.includes('export default'))throw Error('地図・ヘッダー対応のWorkerソースが見つかりません。公開していません。');
   async function api(path,{method='GET',body}={}){
     let response;try{response=await fetcher(API+path,{method,redirect:'error',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});}catch{throw Error('Cloudflare APIとの通信に失敗しました。');}
     let data;try{data=await response.json();}catch{throw Error(`Cloudflare APIがJSON以外を返しました（HTTP ${response.status}）。`);}
@@ -38,7 +38,7 @@ export async function deployWorker({fetcher=globalThis.fetch,token=process.env.C
   // The older /scripts/.../versions endpoint only inherits from latest upload.
   const created=await api(`/workers/${NAME}/versions?deploy=true`,{method:'POST',body:{
     main_module:'worker-entry.mjs',compatibility_date:'2026-10-19',
-    annotations:{'workers/message':'OKAYAMA Girls v9.83 API; inherit active runtime bindings'},
+    annotations:{'workers/message':'OKAYAMA Girls v9.89 API; inherit active runtime bindings'},
     bindings:BINDINGS.map(name=>({name,type:'inherit',version_id:source})),
     modules:[
       {name:'worker-entry.mjs',content_type:'application/javascript+module',content_base64:Buffer.from(entry,'utf8').toString('base64')},
@@ -51,7 +51,7 @@ export async function deployWorker({fetcher=globalThis.fetch,token=process.env.C
     if(attempt)await delay(3000);
     if(await health(ALL_FEATURES)){
       if(await activeVersion()!==versionId)throw Error('公開後に別の版へ切り替わっています。公開状態を確認してください。');
-      log('公開と全8機能の設定チェックが成功しました: '+versionId);return {workerName:NAME,versionId,inheritedFrom:source};
+      log('公開と全9機能の設定チェックが成功しました: '+versionId);return {workerName:NAME,versionId,inheritedFrom:source};
     }
   }
   // Restore only our own deployment; never overwrite another operator's work.

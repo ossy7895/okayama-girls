@@ -6,7 +6,7 @@ import * as entry from './worker-entry.mjs';
 import worker from './worker.mjs';
 const code=await readFile(new URL('./worker.mjs',import.meta.url),'utf8');
 const SOURCE='c6e58d7b-1111-4111-8111-111111111111',NEXT='12345678-2222-4222-8222-222222222222',OTHER='aaaaaaaa-3333-4333-8333-333333333333';
-const BASE=['albumFolders','metadataEditing','mediaDeletion','folderDeletion','feeLedger','feeLedgerEditing'],ALL=[...BASE,'mapPlaces','mapPlacesSharedEditing'];
+const BASE=['albumFolders','metadataEditing','mediaDeletion','folderDeletion','feeLedger','feeLedgerEditing'],ALL=[...BASE,'mapPlaces','mapPlacesSharedEditing','headerSlideshow'];
 function fixture(options={}){
  const calls=[],logs=[];let active=SOURCE,reads=0,healthReads=0,created=false;
  const token='mock-build-token',secret='mock-existing-value-never-to-be-printed';
@@ -42,7 +42,7 @@ test('deploy inherits all existing binding names from the active version, never 
  assert.deepEqual(upload.body.bindings.map(b=>b.name),['MEDIA','FIREBASE_PROJECT_ID','FIREBASE_WEB_API_KEY','ALLOWED_ORIGIN','FIREBASE_SERVICE_ACCOUNT','MEDIA_SIGNING_KEY']);
  for(const binding of upload.body.bindings)assert.deepEqual(Object.keys(binding).sort(),['name','type','version_id']);assert.ok(upload.body.bindings.every(b=>b.type==='inherit'&&b.version_id===SOURCE));
  assert.equal(upload.body.main_module,'worker-entry.mjs');
- assert.deepEqual(upload.body.annotations,{'workers/message':'OKAYAMA Girls v9.83 API; inherit active runtime bindings'});
+ assert.deepEqual(upload.body.annotations,{'workers/message':'OKAYAMA Girls v9.89 API; inherit active runtime bindings'});
  assert.equal(Buffer.from(upload.body.modules.find(m=>m.name==='worker.mjs').content_base64,'base64').toString(),code);
  assert.equal(Buffer.from(upload.body.modules.find(m=>m.name==='worker-entry.mjs').content_base64,'base64').toString(),await readFile(new URL('./worker-entry.mjs',import.meta.url),'utf8'));
  assert.equal(upload.body.modules.length,2);assert.equal(upload.body.assets,undefined);assert.equal(f.active,NEXT);

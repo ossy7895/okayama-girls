@@ -625,6 +625,75 @@ async function placeRoute(request,env,user,path){
 }
 
 
+// v9.89: private home-header photos; the existing settings/header document stays intact.
+const HEADER_STATE='header-slides/settings.json',HEADER_PHOTOS='header-slides/photos/';
+const HEADER_LIMIT=10;
+function headerView(state){return {version:state.version,slides:state.slides.map(({id,name})=>({id,name})),cleanupPending:!!state.cleanup.length,features:{headerSlideshow:true}};}
+async function readHeaderSlides(env){
+  const object=await env.MEDIA.get(HEADER_STATE);
+  if(!object)return {state:{version:'',slides:[],operations:[],cleanup:[]},etag:''};
+  if(!object.etag)fail(503,'service_unavailable');
+  const state=await object.json();
+  if(!UUID.test(state.version||'')||!Array.isArray(state.slides)||state.slides.length>HEADER_LIMIT||!Array.isArray(state.operations)||state.operations.length>100||!Array.isArray(state.cleanup)||state.cleanup.length>HEADER_LIMIT||state.slides.some(s=>!UUID.test(s.id||'')||typeof s.name!=='string'||!['image/jpeg','image/png','image/webp'].includes(s.type))||new Set(state.slides.map(s=>s.id)).size!==state.slides.length||state.cleanup.some(id=>!UUID.test(id)||state.slides.some(s=>s.id===id)))fail(503,'service_unavailable');
+  return {state,etag:object.etag};
+}
+async function cleanupHeaderSlides(env,current){
+  if(!current.state.cleanup.length)return current;
+  try{for(const id of current.state.cleanup)await env.MEDIA.delete(HEADER_PHOTOS+id);}catch{fail(503,'header_cleanup_pending');}
+  const state={...current.state,cleanup:[]};
+  const result=await env.MEDIA.put(HEADER_STATE,JSON.stringify(state),{httpMetadata:{contentType:'application/json'},onlyIf:{etagMatches:current.etag}});
+  return result?{state,etag:result.etag}:readHeaderSlides(env);
+}
+async function headerSlidesRoute(request,env,user,path){
+  const photoMatch=path.match(/^\/header-slides\/([^/]+)\/photo$/);
+  if(photoMatch&&request.method==='GET'){
+    const id=photoMatch[1];if(!UUID.test(id))fail(404,'header_photo_not_found');
+    const {state}=await readHeaderSlides(env),slide=state.slides.find(s=>s.id===id);if(!slide)fail(404,'header_photo_not_found');
+    const object=await env.MEDIA.get(HEADER_PHOTOS+id);if(!object)fail(404,'header_photo_not_found');
+    return new Response(object.body,{headers:{'Content-Type':slide.type}});
+  }
+  if(path!=='/header-slides')fail(404,'not_found');
+  if(request.method==='GET')return json(headerView((await readHeaderSlides(env)).state));
+  if(user.role!=='admin')fail(403,'access_denied');
+  if(request.method!=='POST')fail(405,'method_not_allowed');
+  const input=await readJson(request,7*1024*1024),action=input.action;
+  const extra={add:['name','photo'],remove:['id'],reorder:['ids'],cleanup:[]}[action];
+  if(typeof action!=='string'||!Array.isArray(extra)||Object.keys(input).some(k=>!['version','operationId','action',...extra].includes(k))||!UUID.test(input.operationId||'')||typeof input.version!=='string'||(input.version&&!UUID.test(input.version)))fail(400,'invalid_header_slides');
+  let photo,name;
+  if(action==='add'){
+    if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>120||/[\x00-\x1f]/.test(input.name))fail(400,'invalid_header_slides');name=input.name.trim();
+    try{photo=placePhoto(input.photo);}catch(error){if(error instanceof ApiError)fail(error.status,'invalid_header_photo');throw error;}
+  }
+  if(action==='remove'&&!UUID.test(input.id||''))fail(400,'invalid_header_slides');
+  if(action==='reorder'&&(!Array.isArray(input.ids)||input.ids.length>HEADER_LIMIT||input.ids.some(id=>!UUID.test(id))||new Set(input.ids).size!==input.ids.length))fail(400,'invalid_header_slides');
+  const canonical={version:input.version,action,name,photo:input.photo,id:input.id,ids:input.ids};
+  const hash=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(canonical)))));
+  let current=await readHeaderSlides(env);
+  const replay=state=>{const op=state.operations.find(o=>o.id===input.operationId);if(!op)return false;if(op.hash!==hash||op.uid!==user.uid)fail(409,'header_conflict');return true;};
+  if(replay(current.state)){current=await cleanupHeaderSlides(env,current);return json(headerView(current.state));}
+  current=await cleanupHeaderSlides(env,current);
+  if(replay(current.state))return json(headerView(current.state));
+  if(input.version!==current.state.version)fail(409,'header_conflict');
+  if(action==='cleanup')return json(headerView(current.state));
+  const next={...current.state,version:crypto.randomUUID(),updatedAt:Date.now(),updatedBy:user.uid,operations:[...current.state.operations,{id:input.operationId,hash,uid:user.uid}].slice(-100)};
+  let newPhoto='';
+  if(action==='add'){
+    if(next.slides.length>=HEADER_LIMIT)fail(400,'header_limit');
+    const id=crypto.randomUUID();newPhoto=HEADER_PHOTOS+id;
+    await env.MEDIA.put(newPhoto,photo.data,{httpMetadata:{contentType:photo.type}});
+    next.slides=[...next.slides,{id,name,type:photo.type}];
+  }else if(action==='remove'){
+    if(!next.slides.some(s=>s.id===input.id))fail(409,'header_conflict');
+    next.slides=next.slides.filter(s=>s.id!==input.id);next.cleanup=[input.id];
+  }else{
+    if(input.ids.length!==next.slides.length||input.ids.some(id=>!next.slides.some(s=>s.id===id)))fail(409,'header_conflict');
+    next.slides=input.ids.map(id=>next.slides.find(s=>s.id===id));
+  }
+  const result=await env.MEDIA.put(HEADER_STATE,JSON.stringify(next),{httpMetadata:{contentType:'application/json'},onlyIf:current.etag?{etagMatches:current.etag}:new Headers({'If-None-Match':'*'})});
+  if(!result){if(newPhoto){try{await env.MEDIA.delete(newPhoto);}catch{/* Unreferenced photo remains private; never delete a possibly committed image. */}}fail(409,'header_conflict');}
+  current=await cleanupHeaderSlides(env,{state:next,etag:result.etag});return json(headerView(current.state));
+}
+
 async function route(request,env) {
   const path=new URL(request.url).pathname;
   const missingConfiguration=[];
@@ -637,7 +706,8 @@ async function route(request,env) {
     if(path==='/health'&&request.method==='GET')return json({ready:false,error:'album_not_configured',missingConfiguration},503);
     fail(503,'album_not_configured');
   }
-  if (path==='/health' && request.method==='GET')return json({ready:true,features:{albumFolders:true,metadataEditing:true,mediaDeletion:true,folderDeletion:true,feeLedger:true,feeLedgerEditing:true,mapPlaces:true,mapPlacesSharedEditing:true}});
+  if (path==='/health' && request.method==='GET')return json({ready:true,features:{albumFolders:true,metadataEditing:true,mediaDeletion:true,folderDeletion:true,feeLedger:true,feeLedgerEditing:true,mapPlaces:true,mapPlacesSharedEditing:true,headerSlideshow:true}});
+  if(path==='/header-slides'||path.startsWith('/header-slides/'))return headerSlidesRoute(request,env,await authenticate(request,env,request.method!=='GET'),path);
   const object=path.match(/^\/objects\/([^/]+)$/);
   if(object && ['GET','HEAD'].includes(request.method))return serveMedia(request,env,object[1]);
   // Place CRUD is shared by authenticated admins and members only.
