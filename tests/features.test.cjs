@@ -41,7 +41,9 @@ function fixture({role='admin',storage=new Map()}={}){
  db:{},doc:(...parts)=>({path:parts.slice(1).join('/')}),collection:(...parts)=>({path:parts.slice(1).join('/')}),query:(...parts)=>parts,orderBy:(...parts)=>parts,limit:n=>n,Timestamp:{now:()=>({seconds:100})},
  setDoc:async(ref,data)=>{writes.push({path:ref.path,data:JSON.parse(JSON.stringify(data))});},getDocs:async()=>{throw Error('Unexpected Firestore read');},onSnapshot:(q,ok,error)=>{const sub={q,ok,error,stopped:false};subscriptions.push(sub);return ()=>sub.stopped=true;},ALBUM_API_BASE:'https://worker.test',fetch:async()=>({ok:true,json:async()=>({features:{feeLedger:true,feeLedgerEditing:true}})}),albumApi:async(route,opts)=>{network.push({route,...opts});throw Error('mock response not set');}
  };
- vm.createContext(c);vm.runInContext(['normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged'].map(extract).join('\n')+'\n'+featureSource,c);
+ c.loadLiveEntryHistory=()=>{};
+ c.liveGameMetadata={eventId:'e1',eventName:'検証試合',opponent:'相手チーム',eventDate:null,eventType:'試合'};
+ vm.createContext(c);vm.runInContext(['eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged'].map(extract).join('\n')+'\n'+featureSource,c);
  const saveStart=html.indexOf("    document.getElementById('live-draft-save-button')?.addEventListener"),saveEnd=html.indexOf('    document.getElementById("live-save-button")',saveStart);vm.runInContext(html.slice(saveStart,saveEnd),c);
  const finishStart=html.indexOf('    document.getElementById("live-finish-button").addEventListener'),finishEnd=html.indexOf('\n\n\n    // v7.8:',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
  const run=code=>vm.runInContext(code,c),drain=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
@@ -75,6 +77,12 @@ test('fee titles, member names and notes are escaped, including cancellation rea
 test('normal close saves confirmed plays before exit, and a save failure keeps the score screen open',async()=>{const f=fixture();f.document.getElementById('live-game-panel').classList.add('live-fullscreen');f.c.setDoc=async()=>{throw Error('offline');};await f.document.getElementById('live-close-button').click();assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),true);f.c.setDoc=async(ref,data)=>f.writes.push({path:ref.path,data});await f.document.getElementById('live-close-button').click();assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),false);assert.equal(f.writes.length,1);});
 test('legacy games without inning arrays still show their saved totals',()=>{const f=fixture(),model=f.c.watchModel(mockGame({inningScores:null,teamScore:5,opponentScore:3}));assert.equal(model.team,5);assert.equal(model.opponent,3);});
 test('an older queued snapshot cannot overwrite the final game state',async()=>{const f=fixture();const before=f.c.saveLiveGame(false);f.c.liveState.status='finished';const final=f.c.saveLiveGame(false);await Promise.all([before,final]);assert.deepEqual(f.writes.map(w=>w.data.status),['in_progress','finished']);});
+test('queued official writes capture each match metadata independently of later changes',async()=>{
+ const f=fixture();f.c.liveGameMetadata={eventId:'',eventName:'試合',eventDate:'2027-03-31T15:15:00Z',opponent:'最初の相手',entrySource:'manual'};
+ const first=f.c.saveLiveGame(false);f.c.liveGameId='manual_second';f.c.liveGameMetadata={eventId:'',eventName:'試合',eventDate:'2027-04-01T04:00:00Z',opponent:'次の相手',entrySource:'manual'};
+ const second=f.c.saveLiveGame(false);await Promise.all([first,second]);
+ assert.deepEqual(f.writes.map(w=>[w.path,w.data.eventDate,w.data.opponent]),[['games/event_e1','2027-03-31T15:15:00Z','最初の相手'],['games/manual_second','2027-04-01T04:00:00Z','次の相手']]);
+});
 // Connect the actual embedded scoring code to the actual parent bridge and feature layer.
 function connectChild(f){
  const helpers=fs.readFileSync(path.join(__dirname,'score.test.cjs'),'utf8').split('const results=[];')[0];
