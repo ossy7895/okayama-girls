@@ -45,7 +45,7 @@ function fixture({role='admin',storage=new Map()}={}){
  c.liveGameMetadata={eventId:'e1',eventName:'検証試合',opponent:'相手チーム',eventDate:null,eventType:'試合'};
  vm.createContext(c);vm.runInContext(['eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged'].map(extract).join('\n')+'\n'+featureSource,c);
  const saveStart=html.indexOf("    document.getElementById('live-draft-save-button')?.addEventListener"),saveEnd=html.indexOf('    document.getElementById("live-save-button")',saveStart);vm.runInContext(html.slice(saveStart,saveEnd),c);
- const finishStart=html.indexOf('    document.getElementById("live-finish-button").addEventListener'),finishEnd=html.indexOf('\n\n\n    // v7.8:',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
+ const finishStart=html.indexOf('    document.getElementById("live-finish-button").addEventListener'),finishEnd=html.indexOf('    // v9.93: one authenticated games',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
  const run=code=>vm.runInContext(code,c),drain=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
  return {c,run,document,writes,network,timers,subscriptions,alerts,toasts,storage,drain,fire:async()=>{const jobs=[...timers.values()];timers.clear();for(const t of jobs)await t.fn();await drain();}};
 }

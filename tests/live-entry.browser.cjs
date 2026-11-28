@@ -24,9 +24,9 @@ export const getDoc=async r=>{
  return snap('setting',null);
 };
 export const getDocs=async r=>{mock.reads.push(r.path);if(r.path==='games'){if(mock.failHistory)throw Error('offline');return snapshot(Object.entries(mock.games).map(([id,d])=>snap(id,d)));}return snapshot([]);};
-export function onSnapshot(ref,cb){let active=true;const render=()=>{if(!active)return;cb(ref.path.startsWith('settings/')?snap('settings',null):ref.path==='games'?snapshot(Object.entries(mock.games).map(([id,d])=>snap(id,d))):snapshot(ref.path==='events'?events:[]));};setTimeout(render,0);if(ref.path==='games')mock.updateWatch=render;return ()=>{active=false;};}
+export function onSnapshot(ref,cb,...rest){const error=typeof cb==='function'?rest[0]:rest[1];if(typeof cb!=='function')cb=rest[0];let active=true;const render=()=>{if(!active)return;cb(ref.path.startsWith('settings/')?snap('settings',null):ref.path==='games'?snapshot(Object.entries(mock.games).map(([id,d])=>snap(id,d))):snapshot(ref.path==='events'?events:[]));};setTimeout(()=>{if(active&&ref.path==='games'&&mock.failHistory){error?.(Error('offline'));return;}render();},0);if(ref.path==='games'){mock.gameFeeds ||= [];mock.gameFeeds.push({render,error:()=>active&&error?.(Error('offline'))});mock.updateWatch=render;mock.emitGames=()=>mock.gameFeeds.forEach(f=>f.render());mock.failGamesFeeds=()=>mock.gameFeeds.forEach(f=>f.error());}return ()=>{active=false;};}
 export const Timestamp={fromDate:d=>({toDate:()=>new Date(d),toJSON:()=>d.toISOString()}),now:()=>new Date()};
-export const setDoc=async(r,data)=>{const d=JSON.parse(JSON.stringify(data));mock.writes.push({path:r.path,data:d});if(mock.failWrite){mock.failWrite=false;throw Error('offline');}if(r.path.startsWith('games/')&&r.path.split('/').length===2)mock.games[r.path.slice(6)]={...mock.games[r.path.slice(6)],...d};if(mock.loseWrite){mock.loseWrite=false;throw Error('lost response');}};
+export const setDoc=async(r,data)=>{const d=JSON.parse(JSON.stringify(data));mock.writes.push({path:r.path,data:d});if(mock.failWrite){mock.failWrite=false;throw Error('offline');}if(r.path.startsWith('games/')&&r.path.split('/').length===2)mock.games[r.path.slice(6)]={...mock.games[r.path.slice(6)],...d};mock.emitGames?.();if(mock.loseWrite){mock.loseWrite=false;throw Error('lost response');}};
 export const addDoc=async()=>{throw Error('unexpected addDoc');},updateDoc=async()=>{throw Error('unexpected updateDoc');},deleteDoc=async()=>{throw Error('unexpected deleteDoc');},runTransaction=async()=>{};
 `;
 (async()=>{
@@ -89,11 +89,11 @@ export const addDoc=async()=>{throw Error('unexpected addDoc');},updateDoc=async
   await page.evaluate(async()=>{await mock.logout();mock.releaseRead();});await page.locator('#login-screen').waitFor();assert.equal(await page.evaluate(()=>mock.writes.length),before);
   await page.evaluate(()=>mock.login('member2'));await page.locator('#app-screen:not(.hidden)').waitFor();assert.equal(await opponent.inputValue(),'');
   // History failures keep typed input and offer retry; new names remain valid.
-  await page.evaluate(()=>mock.failHistory=true);await page.locator('.nav-btn[data-tab="home"]').click();await page.locator('#home-score-mode-button').click();await opponent.fill('入力を保持');
-  await page.waitForFunction(()=>document.getElementById('live-entry-status').textContent.includes('読み込めません'));assert.equal(await opponent.inputValue(),'入力を保持');
+  await page.evaluate(()=>{mock.failHistory=true;mock.failGamesFeeds();});await page.locator('.nav-btn[data-tab="home"]').click();await page.locator('#home-score-mode-button').click();await opponent.fill('入力を保持');
+  await page.waitForFunction(()=>document.getElementById('live-entry-status').textContent.includes('更新エラー'));assert.equal(await opponent.inputValue(),'入力を保持');
   await page.evaluate(()=>mock.failHistory=false);await page.locator('#live-resume-details summary').click();await page.locator('#live-history-refresh').click();await page.waitForFunction(()=>document.getElementById('live-entry-status').textContent==='');
   // Team records and spectator display use the selected match date/time and opponent, including the JST fiscal-year boundary.
-  await page.evaluate(id=>{mock.games[id].status='finished';},pending.slice(6));
+  await page.evaluate(id=>{mock.games[id].status='finished';mock.emitGames();},pending.slice(6));
   await page.locator('#team-stats-view-button').click();await page.waitForFunction(()=>document.getElementById('team-game-list').textContent.includes('新しい相手'));
   assert.match(await page.locator('#team-game-list').innerText(),/2027\/4\/1.*0:15.*2027年度/);
   await page.locator('.nav-btn[data-tab="home"]').click();await page.locator('#home-watch-button').click();await page.selectOption('#watch-game',pending.slice(6));

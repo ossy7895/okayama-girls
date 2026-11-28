@@ -22,7 +22,7 @@ class R2{
  export const signInWithEmailAndPassword=async()=>{},signOut=async()=>{auth.currentUser=null;await callback(null);};
  const reference=(db,...parts)=>({path:parts.join('/')});export const doc=reference,collection=reference,query=r=>r,orderBy=()=>({}),where=()=>({}),limit=()=>({}),startAfter=()=>({}),arrayUnion=(...v)=>v,arrayRemove=(...v)=>v;
  export const getDoc=async()=>({exists:()=>true,data:()=>({role:window.mockRole||'admin'})}),getDocs=async()=>({docs:[],forEach(){}});
- export function onSnapshot(ref,cb){let active=true;setTimeout(()=>{if(!active)return;cb(ref.path==='settings/header'?{exists:()=>true,data:()=>({url:'https://assets.test/original.png'})}:ref.path.startsWith('settings/')?{exists:()=>false,data:()=>({})}:{docs:[],forEach(){}});},0);return ()=>{active=false;};}
+ export function onSnapshot(ref,cb,...rest){if(typeof cb!=='function')cb=rest[0];let active=true;setTimeout(()=>{if(!active)return;cb(ref.path==='settings/header'?{exists:()=>true,data:()=>({url:'https://assets.test/original.png'})}:ref.path.startsWith('settings/')?{exists:()=>false,data:()=>({})}:{docs:[],forEach(){}});},0);return ()=>{active=false;};}
  export const Timestamp={fromDate:d=>d,now:()=>new Date()};export const addDoc=async()=>{throw Error('Unexpected production-style write');},updateDoc=addDoc,setDoc=addDoc,deleteDoc=addDoc,runTransaction=addDoc;`;
  let loseNextWrite=false,holdPhoto=false,photoStarted,releasePhoto;
  const handle=async route=>{

@@ -25,7 +25,7 @@ class R2{
  const snap=(id,data)=>({id,exists:()=>true,data:()=>data});
  const future=new Date(Date.now()+86400000*10);const events=[snap('linked',{name:'ID紐付けの予定',type:'練習',date:future,place:'検証球場',placeId:'${placeId}'}),snap('legacy',{name:'旧予定',type:'練習',date:future,place:'検証球場'}),snap('missing',{name:'未登録の予定',type:'練習',date:future,place:'未登録グラウンド'})];
  export const getDoc=async r=>snap('mock',{role:window.mockRole||'admin'}),getDocs=async()=>({docs:[],forEach(){}});
- export function onSnapshot(ref,cb){let active=true;setTimeout(()=>{if(!active)return;cb(ref.path.startsWith('settings/')?{exists:()=>false,data:()=>({})}:{docs:ref.path==='events'?events:[],forEach(){}});},0);return ()=>{active=false;};}
+ export function onSnapshot(ref,cb,...rest){if(typeof cb!=='function')cb=rest[0];let active=true;setTimeout(()=>{if(!active)return;cb(ref.path.startsWith('settings/')?{exists:()=>false,data:()=>({})}:{docs:ref.path==='events'?events:[],forEach(){}});},0);return ()=>{active=false;};}
  export const Timestamp={fromDate:d=>d,now:()=>new Date()};
  export const addDoc=async(r,data)=>{await window.recordEventWrite({kind:'add',path:r.path,data});return {id:'new-event'};},updateDoc=async(r,data)=>window.recordEventWrite({kind:'update',path:r.path,data}),setDoc=async()=>{},deleteDoc=async()=>{},runTransaction=async()=>{};`;
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
