@@ -41,11 +41,11 @@ function fixture({role='admin',storage=new Map()}={}){
  db:{},doc:(...parts)=>({path:parts.slice(1).join('/')}),collection:(...parts)=>({path:parts.slice(1).join('/')}),query:(...parts)=>parts,orderBy:(...parts)=>parts,limit:n=>n,Timestamp:{now:()=>({seconds:100})},
  setDoc:async(ref,data)=>{writes.push({path:ref.path,data:JSON.parse(JSON.stringify(data))});},getDocs:async()=>{throw Error('Unexpected Firestore read');},onSnapshot:(q,ok,error)=>{const sub={q,ok,error,stopped:false};subscriptions.push(sub);return ()=>sub.stopped=true;},ALBUM_API_BASE:'https://worker.test',fetch:async()=>({ok:true,json:async()=>({features:{feeLedger:true,feeLedgerEditing:true}})}),albumApi:async(route,opts)=>{network.push({route,...opts});throw Error('mock response not set');}
  };
- c.loadLiveEntryHistory=()=>{};
+ c.loadLiveEntryHistory=()=>{};c.setStatsMainView=view=>{c.statsView=view;};c.deleteDoc=async ref=>{writes.push({path:ref.path,operation:'delete'});};
  c.liveGameMetadata={eventId:'e1',eventName:'検証試合',opponent:'相手チーム',eventDate:null,eventType:'試合'};
- vm.createContext(c);vm.runInContext(['eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged'].map(extract).join('\n')+'\n'+featureSource,c);
+ vm.createContext(c);vm.runInContext(['eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged','emptyPlayerStats','formatInningsFromOuts','calculatePlayerStatsFromLogs','rebuildGamePlayerStats'].map(extract).join('\n')+'\n'+featureSource,c);
  const saveStart=html.indexOf("    document.getElementById('live-draft-save-button')?.addEventListener"),saveEnd=html.indexOf('    document.getElementById("live-save-button")',saveStart);vm.runInContext(html.slice(saveStart,saveEnd),c);
- const finishStart=html.indexOf('    document.getElementById("live-finish-button").addEventListener'),finishEnd=html.indexOf('    // v9.93: one authenticated games',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
+ const finishStart=html.indexOf('    // v9.94: visible finish action'),finishEnd=html.indexOf('    // v9.93: one authenticated games',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
  const run=code=>vm.runInContext(code,c),drain=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
  return {c,run,document,writes,network,timers,subscriptions,alerts,toasts,storage,drain,fire:async()=>{const jobs=[...timers.values()];timers.clear();for(const t of jobs)await t.fn();await drain();}};
 }
@@ -77,6 +77,39 @@ test('fee titles, member names and notes are escaped, including cancellation rea
 test('normal close saves confirmed plays before exit, and a save failure keeps the score screen open',async()=>{const f=fixture();f.document.getElementById('live-game-panel').classList.add('live-fullscreen');f.c.setDoc=async()=>{throw Error('offline');};await f.document.getElementById('live-close-button').click();assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),true);f.c.setDoc=async(ref,data)=>f.writes.push({path:ref.path,data});await f.document.getElementById('live-close-button').click();assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),false);assert.equal(f.writes.length,1);});
 test('legacy games without inning arrays still show their saved totals',()=>{const f=fixture(),model=f.c.watchModel(mockGame({inningScores:null,teamScore:5,opponentScore:3}));assert.equal(model.team,5);assert.equal(model.opponent,3);});
 test('an older queued snapshot cannot overwrite the final game state',async()=>{const f=fixture();const before=f.c.saveLiveGame(false);f.c.liveState.status='finished';const final=f.c.saveLiveGame(false);await Promise.all([before,final]);assert.deepEqual(f.writes.map(w=>w.data.status),['in_progress','finished']);});
+test('cancelling the real finish button leaves a running game untouched',async()=>{
+ const f=fixture();f.c.confirm=()=>false;await f.document.getElementById('live-finish-button').click();assert.equal(f.writes.length,0);assert.equal(f.c.liveState.status,'in_progress');
+});
+test('official finish saves the existing game, rebuilds its player stats, and opens all-year team results',async()=>{
+ const f=fixture();f.c.getDocs=async()=>({docs:[{ref:{path:'games/event_e1/playerStats/old'}}]});f.c.liveState.logs=[{mode:'攻撃',batterId:'p1',result:'単打'}];f.c.teamStatsYearFilter='2020';
+ await f.document.getElementById('live-finish-button').click();assert.equal(f.writes[0].path,'games/event_e1');assert.equal(f.writes[0].data.status,'finished');assert.equal(f.writes.find(w=>w.path==='games/event_e1/playerStats/p1').data.batting.h,1);
+ assert.equal(f.writes.filter(w=>w.operation==='delete').length,1);assert.equal(f.writes.at(-1).path,'games/event_e1');assert.equal(f.c.statsView,'team');assert.equal(f.c.teamStatsYearFilter,'all');assert.equal(f.document.getElementById('live-game-panel').inert,false);
+});
+test('finish save failure restores running status and permits a successful retry',async()=>{
+ const f=fixture();f.document.getElementById('live-game-panel').classList.add('live-fullscreen');f.c.setDoc=async()=>{throw Error('offline');};await f.document.getElementById('live-finish-button').click();
+ assert.equal(f.c.liveState.status,'in_progress');assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),true);assert.equal(f.document.getElementById('live-finish-button').disabled,false);assert.equal(f.document.getElementById('live-game-panel').inert,false);
+ f.c.setDoc=async(ref,data)=>f.writes.push({path:ref.path,data});f.c.getDocs=async()=>({docs:[]});await f.document.getElementById('live-finish-button').click();assert.equal(f.c.liveState.status,'finished');assert.equal(f.c.statsView,'team');
+});
+test('a player-stat write failure keeps the saved final score and offers retry without another game ID',async()=>{
+ const f=fixture();f.c.getDocs=async()=>({docs:[]});f.c.liveState.logs=[{mode:'攻撃',batterId:'p1',result:'単打'}];f.document.getElementById('live-game-panel').classList.add('live-fullscreen');let fail=true;
+ f.c.setDoc=async(ref,data)=>{if(fail&&ref.path.includes('/playerStats/')){fail=false;throw Error('permission-denied');}f.writes.push({path:ref.path,data});};
+ await f.document.getElementById('live-finish-button').click();assert.equal(f.c.liveState.status,'finished');assert.match(f.alerts[0],/試合データは保存/);assert.equal(f.document.getElementById('live-game-panel').classList.contains('live-fullscreen'),true);assert.equal(f.document.getElementById('live-finish-button').disabled,false);
+ await f.document.getElementById('live-finish-button').click();assert.equal(f.c.statsView,'team');assert.ok(f.writes.every(w=>w.path.startsWith('games/event_e1')));assert.equal(f.writes.find(w=>w.path.endsWith('/p1')).data.batting.h,1);
+});
+test('finish blocks concurrent editing and repeated taps while the final save is pending',async()=>{
+ const f=fixture();f.c.getDocs=async()=>({docs:[]});let release;
+ f.c.setDoc=async(ref,data)=>{if(data.status==='finished')await new Promise(resolve=>release=resolve);f.writes.push({path:ref.path,data});};
+ const first=f.document.getElementById('live-finish-button').click();await f.drain();assert.equal(f.document.getElementById('live-finish-button').disabled,true);assert.equal(f.document.getElementById('live-game-panel').inert,true);
+ await f.document.getElementById('live-finish-button').dispatch('click');release();await first;assert.equal(f.writes.filter(w=>w.data?.status==='finished').length,1);assert.equal(f.document.getElementById('live-game-panel').inert,false);
+});
+test('an account/game change while statistics are read prevents late deletion or writes into another context',async()=>{
+ const f=fixture();let release;f.c.getDocs=()=>new Promise(resolve=>release=resolve);const finishing=f.document.getElementById('live-finish-button').click();await f.drain();
+ f.c.auth.currentUser={uid:'user2'};f.c.liveGameId='event_other';f.c.resetLiveFinish();release({docs:[{ref:{path:'games/event_e1/playerStats/old'}}]});await finishing;
+ assert.equal(f.writes.length,1);assert.equal(f.writes[0].path,'games/event_e1');assert.equal(f.c.statsView,undefined);assert.equal(f.document.getElementById('live-game-panel').inert,false);assert.equal(f.alerts.length,0);
+});
+test('suspended games are saved as suspended without publishing finished results',async()=>{
+ const f=fixture();f.c.liveState.scoreState={finishReason:'サスペンデッド'};await f.document.getElementById('live-finish-button').click();assert.equal(f.writes.length,1);assert.equal(f.writes[0].data.status,'suspended');assert.equal(f.c.statsView,undefined);
+});
 test('queued official writes capture each match metadata independently of later changes',async()=>{
  const f=fixture();f.c.liveGameMetadata={eventId:'',eventName:'試合',eventDate:'2027-03-31T15:15:00Z',opponent:'最初の相手',entrySource:'manual'};
  const first=f.c.saveLiveGame(false);f.c.liveGameId='manual_second';f.c.liveGameMetadata={eventId:'',eventName:'試合',eventDate:'2027-04-01T04:00:00Z',opponent:'次の相手',entrySource:'manual'};
