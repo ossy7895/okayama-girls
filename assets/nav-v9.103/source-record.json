@@ -1,0 +1,63 @@
+{
+  "source_sha256": "456bd684c5dc2746e3fa045317b220f006d42d6ab560b9183b56eea594ac9210",
+  "source_canvas": [
+    512,
+    512
+  ],
+  "no_body_or_face_transform": true,
+  "opaque_RGB_matches_original": true,
+  "retained_components": [
+    {
+      "source_component_pixels": 45544,
+      "box": [
+        43,
+        4,
+        484,
+        360
+      ]
+    },
+    {
+      "source_component_pixels": 6227,
+      "box": [
+        236,
+        394,
+        369,
+        479
+      ]
+    },
+    {
+      "source_component_pixels": 1956,
+      "box": [
+        177,
+        357,
+        251,
+        407
+      ]
+    },
+    {
+      "source_component_pixels": 813,
+      "box": [
+        17,
+        336,
+        100,
+        417
+      ]
+    }
+  ],
+  "left_shoe_probe": [
+    214,
+    384,
+    255
+  ],
+  "right_shoe_probe": [
+    300,
+    440,
+    255
+  ],
+  "body_probe": [
+    280,
+    330,
+    255
+  ],
+  "output_sha256": "78e504ab362788830d8c164e5a5a383af9e5472d024625f00a9936907c0b486f"
+}
