@@ -1,0 +1,58 @@
+[
+  {
+    "key": "nakamura-an",
+    "source_sha256": "7121b378357d85df883773d996bfb67a2c5f43fe8a15919c749f6860c15cdd6b",
+    "source_canvas": [
+      1254,
+      1254
+    ],
+    "output_canvas": [
+      1254,
+      1254
+    ],
+    "opaque_RGB_unchanged": true,
+    "operation": "background alpha matte; edge-only colour decontamination; no resizing or body/face transforms"
+  },
+  {
+    "key": "tateishi-sumire",
+    "source_sha256": "24d7c4b01ffa5e64060c07c349448d42cd25c79beb2aa2c30df434044b93a423",
+    "source_canvas": [
+      1254,
+      1254
+    ],
+    "output_canvas": [
+      1254,
+      1254
+    ],
+    "opaque_RGB_unchanged": true,
+    "operation": "background alpha matte; edge-only colour decontamination; no resizing or body/face transforms"
+  },
+  {
+    "key": "scorer",
+    "source_sha256": "621c57e20486d5ae3b43219b560ce599b1a31dead88b8e471fe541b9c5bd922b",
+    "source_canvas": [
+      512,
+      512
+    ],
+    "output_canvas": [
+      512,
+      512
+    ],
+    "opaque_RGB_unchanged": true,
+    "operation": "background alpha matte; edge-only colour decontamination; no resizing or body/face transforms"
+  },
+  {
+    "key": "pitcher",
+    "source_sha256": "456bd684c5dc2746e3fa045317b220f006d42d6ab560b9183b56eea594ac9210",
+    "source_canvas": [
+      512,
+      512
+    ],
+    "output_canvas": [
+      512,
+      512
+    ],
+    "opaque_RGB_unchanged": true,
+    "operation": "background alpha matte; edge-only colour decontamination; no resizing or body/face transforms"
+  }
+]
