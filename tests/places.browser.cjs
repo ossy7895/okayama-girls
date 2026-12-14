@@ -18,7 +18,7 @@ class R2{
  const placeId=crypto.randomUUID(),apiBase='https://white-leaf-338b.4khrhp97z8.workers.dev';
  await worker.fetch(new Request(apiBase+'/places/'+placeId,{method:'PUT',headers:{Origin:ORIGIN,Authorization:'Bearer admin'},body:JSON.stringify({name:'検証球場',address:'岡山市 検証町1',mapUrl:'',version:'',operationId:crypto.randomUUID()})}),env);
  const sdk=`const user={uid:window.mockRole||'admin',email:'mock@example.test',getIdToken:async()=>window.mockRole||'admin'};const auth={currentUser:user};let callback;
- export const initializeApp=()=>({}),getAuth=()=>auth,getFirestore=()=>({});
+ export const initializeApp=()=>({}),getAuth=()=>auth,getFirestore=()=>({}),initializeFirestore=(app,settings)=>{if(settings.experimentalForceLongPolling!==true||settings.experimentalAutoDetectLongPolling!==false)throw Error('Unexpected Firestore transport settings');return {};};
  export function onAuthStateChanged(a,cb){callback=cb;setTimeout(()=>cb(a.currentUser),0);return ()=>{};}
  export const signInWithEmailAndPassword=async()=>{},signOut=async()=>{auth.currentUser=null;await callback(null);};
  const reference=(db,...parts)=>({path:parts.join('/')});export const doc=reference,collection=reference,query=r=>r,orderBy=()=>({}),where=()=>({}),limit=()=>({}),startAfter=()=>({}),arrayUnion=(...v)=>v,arrayRemove=(...v)=>v;

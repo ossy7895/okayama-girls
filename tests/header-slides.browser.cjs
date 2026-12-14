@@ -17,7 +17,7 @@ class R2{
  const read=async()=>(await api()).json();
  for(const name of ['1番の写真.png','2番の写真.png']){const state=await read();assert.equal((await api({version:state.version,operationId:crypto.randomUUID(),action:'add',name,photo:{type:'image/png',data:png.toString('base64')}})).status,200);}
  const sdk=`const user={uid:window.mockRole||'admin',email:'mock@example.test',getIdToken:async()=>window.mockRole||'admin'},auth={currentUser:user};let callback;
- export const initializeApp=()=>({}),getAuth=()=>auth,getFirestore=()=>({});
+ export const initializeApp=()=>({}),getAuth=()=>auth,getFirestore=()=>({}),initializeFirestore=(app,settings)=>{if(settings.experimentalForceLongPolling!==true||settings.experimentalAutoDetectLongPolling!==false)throw Error('Unexpected Firestore transport settings');return {};};
  export function onAuthStateChanged(a,cb){callback=cb;setTimeout(()=>cb(a.currentUser),0);return ()=>{};}
  export const signInWithEmailAndPassword=async()=>{},signOut=async()=>{auth.currentUser=null;await callback(null);};
  const reference=(db,...parts)=>({path:parts.join('/')});export const doc=reference,collection=reference,query=r=>r,orderBy=()=>({}),where=()=>({}),limit=()=>({}),startAfter=()=>({}),arrayUnion=(...v)=>v,arrayRemove=(...v)=>v;
