@@ -43,10 +43,12 @@ function fixture({role='admin',storage=new Map()}={}){
  };
  c.loadLiveEntryHistory=()=>{};c.setStatsMainView=view=>{c.statsView=view;};c.deleteDoc=async ref=>{writes.push({path:ref.path,operation:'delete'});};
  c.liveGameMetadata={eventId:'e1',eventName:'検証試合',opponent:'相手チーム',eventDate:null,eventType:'試合'};
- vm.createContext(c);vm.runInContext(['eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged','emptyPlayerStats','formatInningsFromOuts','calculatePlayerStatsFromLogs','rebuildGamePlayerStats'].map(extract).join('\n')+'\n'+featureSource,c);
+ vm.createContext(c);vm.runInContext(['gameIsTied','gameTieDecision','eventDateValue','liveMatchDateLabel','liveSavedGameLabel','officialLiveMetadata','normalizeInningScores','setLiveFullscreen','leaveLiveMode','saveLiveGame','markLiveChanged','emptyPlayerStats','formatInningsFromOuts','calculatePlayerStatsFromLogs','rebuildGamePlayerStats'].map(extract).join('\n')+'\n'+featureSource,c);
  const saveStart=html.indexOf("    document.getElementById('live-draft-save-button')?.addEventListener"),saveEnd=html.indexOf('    document.getElementById("live-save-button")',saveStart);vm.runInContext(html.slice(saveStart,saveEnd),c);
  const finishStart=html.indexOf('    // v9.94: visible finish action'),finishEnd=html.indexOf('    // v9.93: one authenticated games',finishStart);vm.runInContext(html.slice(finishStart,finishEnd),c);
- const run=code=>vm.runInContext(code,c),drain=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+ // Existing finish tests exercise saving; the dedicated lottery browser tests exercise the real dialog.
+ c.requestTieFinishDecision=async()=>c.confirm()?'draw':null;
+ const run=code=>vm.runInContext(code,c),drain=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
  return {c,run,document,writes,network,timers,subscriptions,alerts,toasts,storage,drain,fire:async()=>{const jobs=[...timers.values()];timers.clear();for(const t of jobs)await t.fn();await drain();}};
 }
 function mockGame(extra={}){return {id:'event_e1',status:'in_progress',eventName:'検証試合',opponent:'相手',side:'先攻',inning:2,half:'表',inningScores:{team:{1:2,2:1},opponent:{1:1}},ball:2,strike:1,out:1,scoreState:{bases:{first:{id:'p1'},second:null,third:null}},batterId:'p1',pitcherId:'p2',logs:[],...extra};}
@@ -109,6 +111,27 @@ test('an account/game change while statistics are read prevents late deletion or
 });
 test('suspended games are saved as suspended without publishing finished results',async()=>{
  const f=fixture();f.c.liveState.scoreState={finishReason:'サスペンデッド'};await f.document.getElementById('live-finish-button').click();assert.equal(f.writes.length,1);assert.equal(f.writes[0].data.status,'suspended');assert.equal(f.c.statsView,undefined);
+});
+test('all three tied-game decisions preserve the score and save their explicit classification',async()=>{
+ for(const decision of ['lottery-win','lottery-loss','draw']){const f=fixture();f.c.liveState.teamScore=3;f.c.liveState.opponentScore=3;f.c.requestTieFinishDecision=async()=>decision;f.c.getDocs=async()=>({docs:[]});await f.document.getElementById('live-finish-button').click();const saved=f.writes.find(w=>w.data?.status==='finished').data;assert.equal(saved.tieDecision,decision);assert.equal(saved.teamScore,3);assert.equal(saved.opponentScore,3);assert.deepEqual(saved.logs,[]);}
+});
+test('lottery results do not automatically award pitching wins or losses',async()=>{
+ const f=fixture();f.c.liveState.logs=[{mode:'守備',pitcherId:'p2',result:'三振',outsRecorded:1}];f.c.requestTieFinishDecision=async()=>'lottery-win';f.c.getDocs=async()=>({docs:[]});await f.document.getElementById('live-finish-button').click();const stats=f.writes.find(w=>w.path.endsWith('/playerStats/p2')).data;assert.equal(stats.pitching.wins,0);assert.equal(stats.pitching.losses,0);
+});
+test('cancelling the tied-game choice saves nothing and unlocks LIVE',async()=>{
+ const f=fixture();f.c.requestTieFinishDecision=async()=>null;await f.document.getElementById('live-finish-button').click();assert.equal(f.writes.length,0);assert.equal(f.c.liveState.status,'in_progress');assert.equal(f.document.getElementById('live-game-panel').inert,false);
+});
+test('a score change while the choice is open rejects a stale lottery result',async()=>{
+ const f=fixture();let release;f.c.requestTieFinishDecision=()=>new Promise(resolve=>release=resolve);const pending=f.document.getElementById('live-finish-button').click();f.c.liveState.teamScore=1;release('lottery-win');await pending;assert.equal(f.writes.length,0);assert.equal(f.c.liveState.status,'in_progress');assert.match(f.toasts.at(-1).m,/試合状況が変わりました/);
+});
+test('lottery choice remains available for a retry when the final save fails',async()=>{
+ const f=fixture();f.c.requestTieFinishDecision=async()=>'lottery-loss';f.c.setDoc=async()=>{throw Error('offline');};await f.document.getElementById('live-finish-button').click();assert.equal(f.c.liveState.tieDecision,'lottery-loss');assert.equal(f.c.liveState.status,'in_progress');assert.equal(f.document.getElementById('live-finish-button').disabled,false);
+});
+test('an unequal final score clears a previous lottery decision and does not request a draw dialog',async()=>{
+ const f=fixture();f.c.liveState.teamScore=2;f.c.liveState.tieDecision='lottery-loss';f.c.requestTieFinishDecision=async()=>{throw Error('Unexpected draw dialog');};f.c.getDocs=async()=>({docs:[]});await f.document.getElementById('live-finish-button').click();assert.equal(f.writes.find(w=>w.data?.status==='finished').data.tieDecision,'');
+});
+test('logout during the lottery choice prevents later writes',async()=>{
+ const f=fixture();let release;f.c.requestTieFinishDecision=()=>new Promise(resolve=>release=resolve);const pending=f.document.getElementById('live-finish-button').click();f.c.auth.currentUser=null;f.c.resetLiveFinish();release('lottery-win');await pending;assert.equal(f.writes.length,0);
 });
 test('queued official writes capture each match metadata independently of later changes',async()=>{
  const f=fixture();f.c.liveGameMetadata={eventId:'',eventName:'試合',eventDate:'2027-03-31T15:15:00Z',opponent:'最初の相手',entrySource:'manual'};

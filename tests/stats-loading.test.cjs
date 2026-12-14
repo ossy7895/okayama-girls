@@ -18,6 +18,10 @@ test('slow full feed: one projected request renders all-year team/home results w
 test('normal full feed wins before fallback delay and makes no extra request',async()=>{
  const f=fixture(),pending=f.c.loadTeamStatsDashboard();f.emit([h.makeGame('a',2)]);await pending;await f.tick(300);assert.equal(f.requests.length,0);assert.equal(f.read('teamStatsOverviewOnly'),false);
 });
+test('projected lottery results agree with the complete feed without placing empty logs into personal stats',async()=>{
+ const f=fixture();f.c.fetch=async()=>({ok:true,json:async()=>[row('lottery',{teamScore:3,opponentScore:3,tieDecision:'lottery-win'})]});const home=f.c.renderHomeTeamRecord();await f.tick(300);await home;assert.equal(f.document.getElementById('home-wins').textContent,1);assert.equal(f.read('sharedGameDocs.size'),0);assert.equal(f.counts.calculate,0);
+ const next=f.c.renderHomeTeamRecord();f.emit([h.makeGame('lottery',3,{opponentScore:3,tieDecision:'lottery-win'})]);await next;assert.equal(f.document.getElementById('home-wins').textContent,1);
+});
 test('an empty unconfirmed SDK cache does not replace server results with zero games',async()=>{
  const f=fixture(),pending=f.c.loadTeamStatsDashboard();f.emit([],{fromCache:true});await f.tick(300);await pending;assert.deepEqual(f.read('teamStatsGamesCache.map(g=>g.id)'),['old','new']);assert.equal(f.read('teamStatsOverviewOnly'),true);assert.equal(f.requests.length,1);
 });
