@@ -1,0 +1,44 @@
+[
+  {
+    "key": "nakamura-an",
+    "source_sha256": "7121b378357d85df883773d996bfb67a2c5f43fe8a15919c749f6860c15cdd6b",
+    "source_canvas": [
+      1254,
+      1254
+    ],
+    "restored_body_pixels": 26414,
+    "body_core_pixels": 172334,
+    "body_core_alpha": 255,
+    "body_core_RGB_matches_original": true,
+    "outside_restore_region_unchanged": true,
+    "output_sha256": "4c3a47ce115620c4d033a61f4c699dd50f75c03f22f202a551ebce9700599187"
+  },
+  {
+    "key": "tateishi-sumire",
+    "source_sha256": "24d7c4b01ffa5e64060c07c349448d42cd25c79beb2aa2c30df434044b93a423",
+    "source_canvas": [
+      1254,
+      1254
+    ],
+    "restored_body_pixels": 80926,
+    "body_core_pixels": 153428,
+    "body_core_alpha": 255,
+    "body_core_RGB_matches_original": true,
+    "outside_restore_region_unchanged": true,
+    "output_sha256": "c7bec26bd616e1bf27dc1c466494af53cfc2a3e53e42ece3f556a1019631763a"
+  },
+  {
+    "key": "pitcher",
+    "source_sha256": "456bd684c5dc2746e3fa045317b220f006d42d6ab560b9183b56eea594ac9210",
+    "source_canvas": [
+      512,
+      512
+    ],
+    "restored_body_pixels": 3440,
+    "body_core_pixels": 26972,
+    "body_core_alpha": 255,
+    "body_core_RGB_matches_original": true,
+    "outside_restore_region_unchanged": true,
+    "output_sha256": "9fbaef3525c3a8b1933093ffd7636eab0bd554c0de80da491be661816eb7f7a0"
+  }
+]
