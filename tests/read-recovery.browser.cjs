@@ -7,7 +7,7 @@ const health=base.html.slice(begin,end).replace('},15000);','},180);').replace('
 const html=base.html.slice(0,begin)+health+base.html.slice(end);
 let sdk=base.sdk.replace('let active=true;const render=()=>{if(!active)return;',[
  'let active=true;',
- 'const record={path:ref.path,active:()=>active,emit:()=>render(),fail(code){if(!active)return;active=false;error?.(Object.assign(Error("PRIVATE_BEARER_TOKEN PRIVATE_BODY"),{code}));}};(mock.readRecords||=[]).push(record);',
+ 'const record={path:ref.path,constraints:ref.constraints||[],active:()=>active,emit:()=>render(),fail(code){if(!active)return;active=false;error?.(Object.assign(Error("PRIVATE_BEARER_TOKEN PRIVATE_BODY"),{code}));}};(mock.readRecords||=[]).push(record);',
  'const render=()=>{if(!active||mock.holdPaths?.includes(ref.path))return;'
 ].join('\n'));
 assert.notEqual(sdk,base.sdk);

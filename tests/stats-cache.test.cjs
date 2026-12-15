@@ -7,7 +7,7 @@ function fixture(){
  const elements=new Map(),subscriptions=[],timers=new Map(),events={},counts={calculate:0,playerRender:0,teamRender:0,reads:0,writes:0};let serial=0;
  const document={getElementById(id){if(!elements.has(id)){const flags=new Set(['hidden']);elements.set(id,{id,innerHTML:'',textContent:'',value:'',dataset:{},classList:{contains:x=>flags.has(x),add:x=>flags.add(x),remove:x=>flags.delete(x)},closest(){return flags.has('hidden')?this:null;}});}return elements.get(id);}};
  const c={console:{error(){},warn(){}},document,auth:{currentUser:{uid:'u1'}},navigator:{onLine:true},window:{addEventListener:(type,fn)=>(events[type]??=[]).push(fn)},currentMembers:[{id:'p1',name:'選手A',num:'1',memberType:'player'},{id:'p2',name:'未出場選手',num:'2'},{id:'s1',name:'監督',memberType:'staff'}],currentEvents:[],db:{},counts,
- setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);},collection:(db,...parts)=>({path:parts.join('/')}),getDocs(){counts.reads++;throw Error('Unexpected full read');},setDoc(){counts.writes++;throw Error('Unexpected write');},
+ setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);},collection:(db,...parts)=>({path:parts.join('/')}),query:(ref,...clauses)=>({...ref,clauses}),where:(field,op,value)=>({field,op,value}),getDocs(){counts.reads++;throw Error('Unexpected full read');},setDoc(){counts.writes++;throw Error('Unexpected write');},
  onSnapshot(ref,options,ok,error){assert.equal(ref.path,'games');assert.equal(options.includeMetadataChanges,true);const sub={ref,options,ok,error,stopped:false,previous:new Map()};subscriptions.push(sub);return ()=>sub.stopped=true;},
  renderPlayerStatsDashboard(){counts.playerRender++;},renderTeamStatsDashboard(){counts.teamRender++;},loadLiveEntryHistory(){},currentSchoolYear(date=new Date()){return date.getMonth()>=3?date.getFullYear():date.getFullYear()-1;},
  };
@@ -15,7 +15,8 @@ function fixture(){
  vm.runInContext(`let seasonPlayerStats=[],seasonStatLogs=[],teamStatsGamesCache=[],teamStatsYearFilter='all';const expandedStatPlayers=new Set();\n`+['isStaffMember','eventDateValue','liveMatchParts','n','emptyPlayerStats','formatInningsFromOuts','calculatePlayerStatsFromLogs','gameRecordDate','gameRecordFiscalYear','closeStatDetail'].map(extract).join('\n')+'\n'+cacheSource+'\n'+['loadPlayerStatsDashboard','loadTeamStatsDashboard','renderHomeTeamRecord'].map(extract).join('\n')+`\nconst originalCalculate=calculatePlayerStatsFromLogs;calculatePlayerStatsFromLogs=logs=>{counts.calculate++;return originalCalculate(logs);};`,c);
  const run=code=>vm.runInContext(code,c),read=code=>JSON.parse(JSON.stringify(run(code))),drain=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
  function emit(games,{sub=subscriptions.at(-1),fromCache=false,pending=false,force=false}={}){
-  const current=new Map(games.map(g=>[g.id,structuredClone(g)])),snap=(id,data)=>({id,data:()=>data});
+  const filtered=sub.ref.clauses?.length?games.filter(g=>sub.ref.clauses.every(q=>g[q.field]===q.value)):games;
+  const current=new Map(filtered.map(g=>[g.id,structuredClone(g)])),snap=(id,data)=>({id,data:()=>data});
   const docs=[...current].map(([id,data])=>snap(id,data)),changes=[];
   for(const [id,data]of current){const prior=sub.previous.get(id);if(!prior||JSON.stringify(prior)!==JSON.stringify(data)||force)changes.push({type:prior?'modified':'added',doc:snap(id,data)});}
   for(const [id,data]of sub.previous)if(!current.has(id))changes.push({type:'removed',doc:snap(id,data)});
@@ -27,7 +28,7 @@ function fixture(){
 }
 test('home, team and individual views share one complete subscription, retaining all years',async()=>{
  const f=fixture(),home=f.c.renderHomeTeamRecord(),team=f.c.loadTeamStatsDashboard(),players=f.c.loadPlayerStatsDashboard();
- assert.equal(f.subscriptions.length,1);f.emit([game('1998',2,{eventDate:'1998-04-01'}),game('2026',3),game('2030',4,{eventDate:'2030-04-01'}),game('live',9,{status:'in_progress'})]);await Promise.all([home,team,players]);
+ assert.equal(f.subscriptions.filter(s=>!s.stopped).length,1);assert.equal(f.subscriptions[0].ref.clauses[0].value,'finished');f.emit([game('1998',2,{eventDate:'1998-04-01'}),game('2026',3),game('2030',4,{eventDate:'2030-04-01'}),game('live',9,{status:'in_progress'})]);await Promise.all([home,team,players]);
  assert.equal(f.read('seasonPlayerStats.find(p=>p.memberId==="p1").h'),9);assert.equal(f.read('teamStatsGamesCache.length'),3);assert.equal(f.counts.calculate,3);assert.equal(f.counts.reads,0);assert.equal(f.counts.writes,0);assert.equal(f.document.getElementById('home-wins').textContent,3);
 });
 test('reopening and overlapping requests reuse both the feed and already assembled season',async()=>{
