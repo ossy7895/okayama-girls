@@ -11,6 +11,7 @@ window.mock ||= {games:{
  practice_fake:{opponent:'練習の相手',status:'in_progress'}},writes:[],reads:[],failWrite:false,loseWrite:false,failHistory:false,holdRead:false};const mock=window.mock;
 const user={uid:'admin',email:'mock@example.test',getIdToken:async()=>'mock'},auth=mock.auth ||= {currentUser:user};
 export const initializeApp=()=>({}),getAuth=()=>auth,getFirestore=()=>({}),initializeFirestore=(app,settings)=>{if(settings.experimentalForceLongPolling!==true||settings.experimentalAutoDetectLongPolling!==false)throw Error('Unexpected Firestore transport settings');window.mock.transportSettings=settings;return {};};
+export const disableNetwork=async()=>{mock.networkPauses=(mock.networkPauses||0)+1;},enableNetwork=async()=>{mock.networkResumes=(mock.networkResumes||0)+1;};
 export function onAuthStateChanged(a,cb){mock.callback=cb;setTimeout(()=>cb(a.currentUser),0);return ()=>{};}
 mock.logout=async()=>{auth.currentUser=null;await mock.callback(null);};mock.login=async(uid='admin')=>{auth.currentUser={...user,uid};await mock.callback(auth.currentUser);};
 export const signInWithEmailAndPassword=async()=>{},signOut=()=>mock.logout();

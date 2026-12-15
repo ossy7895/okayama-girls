@@ -44,6 +44,8 @@ function fixture({role='admin',items}={}){
  runTransaction:async(db,callback)=>{const pending=[];await callback({get:async ref=>({exists:()=>docs.has(ref.id),data:()=>clone(docs.get(ref.id))}),update:(ref,data)=>pending.push({ref,data})});for(const {ref,data}of pending){assert.ok(docs.has(ref.id));docs.set(ref.id,{...docs.get(ref.id),...clone(data)});writes.push({kind:'update',path:ref.path,data:clone(data)});}},
  onSnapshot:(query,success,error)=>{const listener={success,error,stopped:false};listeners.push(listener);return ()=>listener.stopped=true;}
  };
+ // Connection supervision is covered by read-recovery tests; keep this fixture focused on notice editing.
+ c.observeRead=(key,kind,ref,next,error)=>c.onSnapshot(ref,next,error);
  vm.createContext(c);vm.runInContext(source,c);
  const start=html.indexOf('      if (!unsubscribeNotice) {'),end=html.indexOf('      if (!unsubscribeEvents) {',start);vm.runInContext(html.slice(start,end),c);
  const emit=()=>listeners[0].success({docs:[...docs].sort((a,b)=>(b[1].createdAt?.seconds||0)-(a[1].createdAt?.seconds||0)).map(([id,data])=>({id,data:()=>clone(data)}))});emit();
