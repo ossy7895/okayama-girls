@@ -60,7 +60,7 @@ test('staff exclusion and roster changes are reflected without recalculating unc
  f.c.currentMembers[0].memberType='player';f.c.currentMembers[0].name='新しい名前';await f.c.loadPlayerStatsDashboard();assert.equal(f.read('seasonPlayerStats[0].name'),'新しい名前');assert.equal(f.read('seasonPlayerStats[0].h'),1);
 });
 test('cached/offline and failed-update results are labelled and a rejected write rollback restores totals',async()=>{
- const f=fixture(),a=game('a',2);const loading=f.c.loadPlayerStatsDashboard();f.emit([a],{fromCache:true});await loading;assert.match(f.document.getElementById('stats-summary').textContent,/更新未確認/);
+ const f=fixture(),a=game('a',2);const loading=f.c.loadPlayerStatsDashboard();f.emit([a]);await loading;f.emit([a],{fromCache:true});await f.c.loadPlayerStatsDashboard();assert.match(f.document.getElementById('stats-summary').textContent,/更新未確認/);
  f.emit([game('a',4)],{pending:true});await f.c.loadPlayerStatsDashboard();assert.equal(f.read('seasonPlayerStats[0].h'),4);f.emit([a]);await f.c.loadPlayerStatsDashboard();assert.equal(f.read('seasonPlayerStats[0].h'),2);assert.doesNotMatch(f.document.getElementById('stats-summary').textContent,/更新未確認|保存確認中/);
  f.c.navigator.onLine=false;for(const fn of f.events.offline)fn();await f.c.loadPlayerStatsDashboard();assert.match(f.document.getElementById('stats-summary').textContent,/オフライン/);
  f.subscriptions[0].error(Error('denied'));await f.c.loadPlayerStatsDashboard();assert.match(f.document.getElementById('stats-summary').textContent,/更新エラー/);assert.equal(f.subscriptions.length,1);
