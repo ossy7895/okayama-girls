@@ -1,0 +1,27 @@
+// Real HTML and individual stats, stalled game listener, paged authenticated HTTP; all traffic mocked.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+const prefix=fs.readFileSync(path.join(__dirname,'read-recovery.browser.cjs'),'utf8').split('\n(async()=>{')[0];
+const base=vm.runInNewContext(prefix+'\n({html,sdk,ORIGIN})',{require,__dirname,console,Buffer}),ORIGIN=base.ORIGIN;
+const html=base.html.replace('timer=setTimeout(start,3000);','timer=setTimeout(start,100);');
+const sdk=base.sdk+"\nif(!mock.playerFixture){mock.playerFixture=true;mock.holdPaths=['games'];mock.games=Object.fromEntries(Array.from({length:18},(_,i)=>['p-game-'+String(i).padStart(3,'0'),{status:i===17?'in_progress':'finished',eventDate:'2026-12-01T00:00:00Z',eventName:'模擬試合',opponent:'模擬相手',scoreRules:{sport:'softball'},teamScore:1,opponentScore:0,logs:Array.from({length:i===17?9:1},()=>({mode:'攻撃',batterId:'p1',playerId:'p1',result:'単打',rbi:0}))}]))};";
+function value(v){if(v===null)return {nullValue:null};if(Array.isArray(v))return {arrayValue:{values:v.map(value)}};if(typeof v==='object')return {mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,v])=>[k,value(v)]))}};if(typeof v==='number')return {integerValue:String(v)};if(typeof v==='boolean')return {booleanValue:v};return {stringValue:v};}
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'}),errors=[],external=[],queries=[];let page;
+try{const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await context.route('**/*',async r=>{const u=new URL(r.request().url());
+ if(u.hostname==='www.gstatic.com')return r.fulfill({contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:sdk});
+ if(u.hostname==='firestore.googleapis.com'){
+  const q=r.request().postDataJSON().structuredQuery,fields=q.select.fields.map(x=>x.fieldPath);queries.push(q);const games=await page.evaluate(()=>structuredClone(mock.games));const after=q.startAt?.values[0].referenceValue.split('/').at(-1)||'';
+  const rows=Object.entries(games).filter(([id,g])=>g.status==='finished'&&id>after).sort(([a],[b])=>a.localeCompare(b)).slice(0,q.limit||1000).map(([id,g])=>({readTime:'2026-12-15T12:44:00.000000Z',document:{name:'projects/okayama-girls/databases/(default)/documents/games/'+id,fields:Object.fromEntries(fields.filter(k=>k in g).map(k=>[k,value(g[k])]))}}));
+  return r.fulfill({json:rows.length?rows:[{readTime:'2026-12-15T12:00:00Z'}],headers:{'Access-Control-Allow-Origin':'*'}});
+ }
+ if(u.origin===ORIGIN&&u.pathname.startsWith('/assets/'))return r.fulfill({body:fs.readFileSync(path.join(__dirname,'..',u.pathname))});
+ if(u.origin===ORIGIN)return r.fulfill({contentType:'text/html',body:html});if(u.hostname==='cdnjs.cloudflare.com')return r.fulfill({contentType:'text/css',body:''});if(u.hostname==='white-leaf-338b.4khrhp97z8.workers.dev')return r.fulfill({json:{features:{},places:[],slides:[],items:[],folders:[]},headers:{'Access-Control-Allow-Origin':'*'}});external.push(u.href);return r.abort();
+ });
+ page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));await page.goto(ORIGIN);await page.locator('#app-screen:not(.hidden)').waitFor();await page.locator('.nav-btn[data-tab="stats"]').click();await page.locator('#stats-view-button').click();
+ await page.waitForFunction(()=>document.getElementById('stats-summary').textContent.includes('プレイログ 17件'));assert.match(await page.locator('#stats-summary').innerText(),/ログは取得済み/);const requests=queries.filter(q=>q.select.fields.some(f=>f.fieldPath==='logs'));assert.equal(requests.length,4);assert.ok(requests.every(q=>q.limit===5));assert.equal(await page.evaluate(()=>mock.writes.length),0);
+ for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.equal(await page.locator('#player-stats-panel').isVisible(),true);assert.ok(await page.locator('#player-stats-list').innerText());}
+ await page.locator('#team-stats-view-button').click();await page.locator('#stats-view-button').click();await page.waitForFunction(()=>document.getElementById('stats-summary').textContent.includes('プレイログ 17件'));assert.equal(queries.filter(q=>q.select.fields.some(f=>f.fieldPath==='logs')).length,4);
+ await page.evaluate(()=>{mock.games['p-game-000'].logs=Array.from({length:4},()=>({mode:'攻撃',batterId:'p1',playerId:'p1',result:'単打',rbi:0}));mock.holdPaths=[];mock.emitGames();});await page.waitForFunction(()=>document.getElementById('stats-summary').textContent.includes('プレイログ 20件'));assert.doesNotMatch(await page.locator('#stats-summary').innerText(),/ログは取得済み/);
+ await page.evaluate(()=>{delete mock.games['p-game-001'];mock.emitGames();});await page.waitForFunction(()=>document.getElementById('stats-summary').textContent.includes('終了試合 16試合 / プレイログ 19件'));
+ assert.equal(await page.evaluate(()=>mock.writes.length),0);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS: actual individual stats with stalled SDK; 17 finished games in four HTTP pages; in-progress excluded; cache reuse; SDK recovery/correction/deletion; 320/390/430px; no writes or production traffic.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
