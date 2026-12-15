@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const fixture=fs.readFileSync(path.join(__dirname,'game-revision.browser.cjs'),'utf8').split('\n(async()=>{')[0];
 const base=vm.runInNewContext(fixture+'\n({html,sdk,ORIGIN})',{require,__dirname,console,Buffer}),ORIGIN=base.ORIGIN;
 const begin=base.html.indexOf('    // v9.106: session-local read diagnostics;'),end=base.html.indexOf('    let sharedGamesUid=',begin);
-const health=base.html.slice(begin,end).replace('},15000);','},180);').replace('Math.max(3000,30000-','Math.max(40,220-').replace('(manual?5000:30000)','(manual?100:220)');
+const health=base.html.slice(begin,end).replace('},15000);','},180);').replace('Math.max(3000,30000-','Math.max(40,220-').replace('(manual?5000:30000)','(manual?100:220)').replace('readQuotaUntil=Date.now()+60000','readQuotaUntil=Date.now()+3000');
 const html=base.html.slice(0,begin)+health+base.html.slice(end);
 let sdk=base.sdk.replace('let active=true;const render=()=>{if(!active)return;',[
  'let active=true;',
@@ -44,7 +44,7 @@ sdk=sdk.replace("enableNetwork=async()=>{mock.networkResumes=(mock.networkResume
  await page.setViewportSize({width:390,height:844});await page.locator('#data-read-health').screenshot({path:'/workspace/scratch/read-recovery-v9106/quota-diagnostic.png'});
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.copiedDiagnostic=text}}));await page.locator('#data-read-copy').click();assert.doesNotMatch(await page.evaluate(()=>window.copiedDiagnostic),/PRIVATE_BEARER_TOKEN|PRIVATE_BODY|mock@example/);assert.match(await page.locator('#data-read-copy-status').innerText(),/コピーしました/);
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));await page.locator('#data-read-copy').click();assert.match(await page.locator('#data-read-copy-status').innerText(),/選択して/);assert.equal(await page.locator('#data-read-report').evaluate(el=>el.selectionEnd===el.value.length),true);
- await page.locator('#data-read-retry').click();await page.waitForFunction(()=>mock.readRecords.filter(r=>r.path==='events').length===2);assert.equal(await page.evaluate(()=>mock.writes.length),0);
+ await page.locator('#data-read-retry').click();assert.equal(await page.evaluate(()=>mock.readRecords.filter(r=>r.path==='events').length),1);await page.waitForTimeout(3100);await page.locator('#data-read-retry').click();await page.waitForFunction(()=>mock.readRecords.filter(r=>r.path==='events').length===2);assert.equal(await page.evaluate(()=>mock.writes.length),0);
  await fresh('stall');await page.waitForFunction(()=>mock.networkResumes===1);await page.waitForFunction(()=>document.getElementById('data-read-message').textContent.includes('回復'));assert.equal(await page.evaluate(()=>mock.networkPauses),1);
  await fresh('never');await page.waitForFunction(()=>JSON.parse(document.getElementById('data-read-report').value).automaticRetries===2);await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>mock.networkPauses),2);assert.match(await page.locator('#data-read-hint').innerText(),/2回/);
  await fresh('normal');await page.evaluate(()=>window.__ogUpdateWrites=1);await fail('members','unavailable');await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>mock.networkPauses||0),0);assert.equal(await page.evaluate(()=>mock.readRecords.filter(r=>r.path==='members').length),1);assert.match(await page.locator('#data-read-hint').innerText(),/保存/);
